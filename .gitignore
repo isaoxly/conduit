@@ -1,0 +1,23 @@
+# Build outputs
+build/bin/
+frontend/dist/
+frontend/node_modules/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Environment & backups
+.env
+.env.local
+*.bak
+*.tmp
+
+# Editor files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
