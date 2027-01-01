@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="./docs/logo.png" width="88" alt="Conduit logo" />
+
 # Conduit
 
 **The native Windows-first control center for your Model Context Protocol (MCP) servers.**
