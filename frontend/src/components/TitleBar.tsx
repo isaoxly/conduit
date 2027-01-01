@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useState } from "react";
-import { Copy, Layers, Minus, Square, X } from "lucide-react";
+import { Copy, Minus, Square, X } from "lucide-react";
+import conduitLogo from "../assets/logo.png";
 import {
   Quit,
   WindowIsMaximised,
@@ -61,9 +62,12 @@ export function TitleBar() {
       className="h-10 shrink-0 glass-titlebar flex items-center justify-between pl-3.5 pr-1 select-none z-30"
     >
       <div className="flex items-center gap-2 min-w-0">
-        <div className="w-6 h-6 rounded-md glass-btn flex items-center justify-center text-zinc-100 shrink-0">
-          <Layers className="w-3.5 h-3.5" strokeWidth={1.85} />
-        </div>
+        <img
+          src={conduitLogo}
+          alt="Conduit logo"
+          className="w-5 h-5 rounded-md object-contain shrink-0"
+          draggable={false}
+        />
         <span className="text-xs font-semibold tracking-tight text-zinc-100 truncate">
           Conduit
         </span>
