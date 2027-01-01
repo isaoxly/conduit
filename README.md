@@ -1,63 +1,98 @@
+<div align="center">
+
 # Conduit
 
-A lightweight, native **Windows-first** desktop manager for Model Context Protocol (MCP) servers, built with **Wails (Go + WebView2 + React + TypeScript)**.
+**The native Windows-first control center for your Model Context Protocol (MCP) servers.**
 
-Stop hand-editing JSON configs across multiple AI clients. Manage all your MCP servers in one central vault, toggle them per client without losing credentials, preview diffs before writing, and run live JSON-RPC health checks.
+Manage every MCP server from one local vault, toggle them per AI client with spring animations, preview JSON diffs before writing, and run real JSON-RPC health checks — wrapped in a lightweight **Liquid Glass** desktop app.
 
-## Key Features
+<p>
+  <strong>English</strong> · <a href="./README.es.md">Español</a>
+</p>
 
-- **Central MCP Vault (`~/.conduit/registry.json`)**: Toggle servers on/off per client without deleting commands or environment variables. Automatically migrates legacy `~/.mcp-rack/registry.json` on first launch.
-- **Windows-First Auto-Detection**: Automatically locates standard and **Microsoft Store (MSIX)** Claude Desktop configs, plus Cursor, Windsurf, VS Code, and Antigravity.
-- **MSIX `PATH` Auto-Fix**: Resolves short commands (`npx`, `uvx`, `node`) to absolute paths when syncing to sandboxed MSIX installs.
-- **Live MCP Health Check**: Runs a real `initialize` + `tools/list` JSON-RPC 2.0 handshake over `stdio` (or HTTP reachability check), reporting latency and exact tool counts.
-- **Safe Atomic Sync**: Previews the exact JSON diff before applying, preserves unrelated client settings, and creates timestamped `.bak` backups automatically.
+<p>
+  <kbd>Go 1.23+</kbd>
+  <kbd>Wails v2 (WebView2)</kbd>
+  <kbd>React + TypeScript</kbd>
+  <kbd>Tailwind CSS</kbd>
+  <kbd>Windows 11 Acrylic</kbd>
+  <kbd>MIT License</kbd>
+</p>
+
+</div>
+
+---
+
+## Why Conduit?
+
+If you use more than one AI coding assistant on Windows, your MCP configs are scattered across hidden folders with different JSON schemas — and on Microsoft Store (MSIX) installs of Claude Desktop, sandboxed `PATH` rules silently break `npx` and `uvx`.
+
+**Conduit** replaces manual JSON editing with a fast, single-binary (~10 MB) desktop interface built with Go and WebView2.
+
+> [!TIP]
+> **Zero cloud, zero telemetry.** Your registry and environment tokens stay strictly on your machine in `~/.conduit/registry.json`, and every sync writes a timestamped `.bak` backup before touching any client file.
+
+## Features
+
+| Feature | What it solves |
+| :--- | :--- |
+| **Central MCP Vault** | Toggle servers on/off per client without deleting commands or API keys. |
+| **Windows Auto-Detection** | Detects standard & **MSIX** Claude Desktop, Cursor, Windsurf, VS Code, and Antigravity automatically. |
+| **MSIX `PATH` Auto-Fix** | Resolves `npx`, `uvx`, and `node` to absolute paths for sandboxed Windows installs. |
+| **Live JSON-RPC Health Check** | Runs a real `initialize` + `tools/list` handshake over `stdio` or HTTP, reporting latency and exact tool counts. |
+| **Diff Preview & Atomic Backups** | Shows the exact JSON diff before applying, preserves unrelated client keys, and creates `.bak` files. |
+| **1-Click MCP Presets** | Add popular servers (GitHub, Playwright, Context7, Filesystem, Fetch) in seconds. |
+| **Liquid Glass Desktop UI** | Native Windows 11 Acrylic translucency, frameless glass titlebar, and Framer Motion spring animations. |
 
 ## Supported Clients (Windows)
 
 | Client | Config Path | Root Key |
 | :--- | :--- | :--- |
-| Claude Desktop (Standard) | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers` |
-| Claude Desktop (MSIX) | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` | `mcpServers` |
-| Cursor | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers` |
-| Windsurf | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers` |
-| VS Code | `%APPDATA%\Code\User\mcp.json` | `servers` |
-| Antigravity | `%USERPROFILE%\.gemini\antigravity\mcp_config.json` | `mcpServers` |
+| **Claude Desktop (Standard)** | `%APPDATA%\Claude\claude_desktop_config.json` | `mcpServers` |
+| **Claude Desktop (MSIX)** | `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude_desktop_config.json` | `mcpServers` |
+| **Cursor** | `%USERPROFILE%\.cursor\mcp.json` | `mcpServers` |
+| **Windsurf** | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | `mcpServers` |
+| **VS Code** | `%APPDATA%\Code\User\mcp.json` | `servers` |
+| **Antigravity** | `%USERPROFILE%\.gemini\antigravity\mcp_config.json` | `mcpServers` |
 
 ## Architecture
 
-```text
-conduit/
-├── main.go                    # Wails v2 entry point
-├── app.go                     # Exposed Go bindings for the frontend
-├── internal/
-│   ├── registry/              # Central registry.json store & atomic backups
-│   ├── adapters/              # Per-client Windows detection, diff preview & sync
-│   └── health/                # JSON-RPC 2.0 stdio & HTTP health probe
-├── frontend/                  # React + TypeScript + Zod UI
-└── .github/workflows/         # CI tests & automated Windows .exe releases
+```mermaid
+flowchart LR
+  UI["React + TypeScript UI\n(Tailwind + Framer Motion + Zod)"] -->|Wails IPC| App["Go Backend (app.go)"]
+  App --> Vault["Central Vault\n~/.conduit/registry.json"]
+  App --> Probe["MCP Health Probe\nJSON-RPC 2.0 stdio / HTTP"]
+  App --> Adapters["Windows Adapters\nAtomic Write + .bak"]
+  Adapters --> Clients["Claude Desktop · Cursor · Windsurf\nVS Code · Antigravity"]
 ```
 
-## Development
+## Quick Start (Development)
 
 ### Prerequisites
-
-- Go 1.23+
-- Node.js 20+
-- [Wails CLI v2](https://wails.io/docs/gettingstarted/installation) (`go install github.com/wailsapp/wails/v2/cmd/wails@latest`)
+- **Go 1.23+**
+- **Node.js 20+**
+- **Wails CLI v2** (`go install` from Wails v2 CLI)
 
 ### Run locally
 
 ```bash
-# Run Go unit tests
-go test ./internal/...
+# 1. Run Go unit tests
+go test -v ./internal/...
 
-# Start Wails dev mode (Go + Vite hot reload)
+# 2. Typecheck frontend
+cd frontend && npm install && npm run typecheck && cd ..
+
+# 3. Start native desktop app in dev mode
 wails dev
 
-# Build production Windows binary
+# 4. Build standalone Windows binary (build/bin/conduit.exe)
 wails build
 ```
 
+## Contributing
+
+Adding support for a new AI client only requires a small adapter entry in `internal/adapters/windows.go`. Pull requests and issues are welcome.
+
 ## License
 
-MIT © 2027 Luis Rojas (`isaoxly`)
+Released under the [MIT License](./LICENSE) — Copyright © 2027 **Luis Rojas** (`isaoxly`).
