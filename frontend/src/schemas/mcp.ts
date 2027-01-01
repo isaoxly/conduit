@@ -22,13 +22,13 @@ export const MCPServerSchema = z
   .object({
     id: z
       .string()
-      .min(2, "Usa al menos 2 caracteres")
-      .regex(/^[a-zA-Z0-9._-]+$/, "Solo letras, números, puntos, guiones y guiones bajos"),
-    name: z.string().min(1, "El nombre es obligatorio"),
+      .min(2, "Use at least 2 characters")
+      .regex(/^[a-zA-Z0-9._-]+$/, "Letters, numbers, dots, hyphens and underscores only"),
+    name: z.string().min(1, "Name is required"),
     transport: z.enum(["stdio", "http"]),
     command: z.string().optional(),
     args: z.array(z.string()).default([]),
-    url: z.string().url("URL inválida").optional(),
+    url: z.string().url("Invalid URL").optional(),
     env: z.record(z.string(), z.string()).default({}),
     enabledIn: z.array(ClientIdSchema).default([]),
   })
@@ -37,14 +37,14 @@ export const MCPServerSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["command"],
-        message: "El comando es obligatorio para servidores stdio",
+        message: "Command is required for stdio servers",
       });
     }
     if (data.transport === "http" && !data.url) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["url"],
-        message: "La URL es obligatoria para servidores HTTP",
+        message: "URL is required for HTTP servers",
       });
     }
   });

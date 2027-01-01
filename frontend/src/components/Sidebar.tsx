@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import {
   AlertCircle,
   CheckCircle2,
@@ -21,6 +22,7 @@ interface SidebarProps {
   servers: MCPServer[];
   activeClientFilter: ClientId | null;
   activeSyncClientId: ClientId | null;
+  pendingClientIds: ClientId[];
   isScanning: boolean;
   status: AppStatus;
   onScan: () => void;
@@ -33,6 +35,7 @@ export function Sidebar({
   servers,
   activeClientFilter,
   activeSyncClientId,
+  pendingClientIds,
   isScanning,
   status,
   onScan,
@@ -42,10 +45,10 @@ export function Sidebar({
   const detectedCount = clients.filter((c) => c.detected).length;
 
   return (
-    <aside className="w-64 shrink-0 bg-zinc-950/75 border-r border-white/10 flex flex-col select-none">
-      <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between gap-2">
+    <aside className="w-64 shrink-0 glass-sidebar flex flex-col select-none z-10">
+      <div className="h-14 px-4 border-b border-white/[0.09] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-md bg-white/[0.07] border border-white/10 flex items-center justify-center text-zinc-100 shrink-0">
+          <div className="w-7 h-7 rounded-lg glass-btn flex items-center justify-center text-zinc-100 shrink-0">
             <Layers className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div className="flex items-baseline gap-1.5 min-w-0">
@@ -55,34 +58,36 @@ export function Sidebar({
             <span className="text-[11px] font-mono text-zinc-500">v0.1</span>
           </div>
         </div>
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.92 }}
           onClick={onScan}
           disabled={isScanning}
-          title="Escanear clientes de Windows"
-          aria-label="Escanear clientes de Windows"
-          className="w-7 h-7 rounded-md flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.07] disabled:opacity-50 transition-colors cursor-pointer"
+          title="Scan Windows Clients"
+          aria-label="Scan Windows Clients"
+          className="w-7 h-7 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.08] disabled:opacity-50 transition-colors cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? "animate-spin" : ""}`} />
-        </button>
+        </motion.button>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5" aria-label="Clientes y filtros">
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-5" aria-label="Clients and filters">
         <div>
           <button
             type="button"
             onClick={() => onSelectClientFilter(null)}
-            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
               activeClientFilter === null
-                ? "bg-white/[0.08] text-zinc-100 border border-white/10"
-                : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.04] border border-transparent"
+                ? "bg-white/[0.1] text-zinc-100 border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                : "text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05] border border-transparent"
             }`}
           >
             <span className="flex items-center gap-2 truncate">
               <Server className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Todos los servidores</span>
+              <span className="truncate">All Servers</span>
             </span>
-            <span className="tabular-nums text-[11px] text-zinc-400 bg-white/[0.05] px-1.5 py-0.5 rounded">
+            <span className="tabular-nums text-[11px] text-zinc-300 bg-white/[0.07] px-1.5 py-0.5 rounded-md">
               {servers.length}
             </span>
           </button>
@@ -91,7 +96,7 @@ export function Sidebar({
         <div className="space-y-1">
           <div className="px-2 pb-1 flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-              Clientes Windows
+              Detected Clients
             </span>
             <span className="text-[10px] font-mono tabular-nums text-zinc-500">
               {detectedCount}/{clients.length}
@@ -102,14 +107,15 @@ export function Sidebar({
             const activeCount = servers.filter((srv) => srv.enabledIn.includes(client.id)).length;
             const isFilterActive = activeClientFilter === client.id;
             const isSyncOpen = activeSyncClientId === client.id;
+            const hasPending = pendingClientIds.includes(client.id);
 
             return (
               <div
                 key={client.id}
-                className={`group flex items-center gap-1 rounded-md border transition-colors ${
+                className={`group flex items-center gap-1 rounded-xl border transition-colors ${
                   isFilterActive
-                    ? "bg-white/[0.08] border-white/10"
-                    : "border-transparent hover:bg-white/[0.04]"
+                    ? "bg-white/[0.1] border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
+                    : "border-transparent hover:bg-white/[0.05]"
                 }`}
               >
                 <button
@@ -119,9 +125,9 @@ export function Sidebar({
                 >
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      client.detected ? "bg-emerald-400" : "bg-zinc-600"
+                      client.detected ? "bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.65)]" : "bg-zinc-600"
                     }`}
-                    title={client.detected ? "Detectado en este Windows" : "No detectado"}
+                    title={client.detected ? "Detected on this Windows machine" : "Not detected"}
                   />
                   <span
                     className={`text-xs truncate ${
@@ -139,6 +145,12 @@ export function Sidebar({
                       MSIX
                     </span>
                   )}
+                  {hasPending && (
+                    <span
+                      className="w-1.5 h-1.5 rounded-full bg-indigo-400 shrink-0"
+                      title="Pending changes to sync"
+                    />
+                  )}
                   <span className="ml-auto tabular-nums text-[11px] text-zinc-500 pl-1">
                     {activeCount}
                   </span>
@@ -152,10 +164,10 @@ export function Sidebar({
                   }}
                   title={`Sync Preview — ${client.displayName}`}
                   aria-label={`Sync Preview ${client.displayName}`}
-                  className={`mr-1 w-6 h-6 rounded flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                  className={`mr-1 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                     isSyncOpen
-                      ? "bg-indigo-500/20 text-indigo-300"
-                      : "text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.08]"
+                      ? "bg-indigo-500/25 text-indigo-200"
+                      : "text-zinc-500 hover:text-zinc-100 hover:bg-white/[0.1]"
                   }`}
                 >
                   <GitCompareArrows className="w-3.5 h-3.5" />
@@ -166,7 +178,7 @@ export function Sidebar({
         </div>
       </nav>
 
-      <footer className="px-3.5 py-2.5 border-t border-white/10 min-h-[40px] flex items-center gap-2">
+      <footer className="px-3.5 py-2.5 border-t border-white/[0.09] min-h-[42px] flex items-center gap-2">
         {status.tone === "loading" && (
           <Loader2 className="w-3.5 h-3.5 text-indigo-400 animate-spin shrink-0" />
         )}

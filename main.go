@@ -33,7 +33,7 @@ func main() {
 		Windows: &windows.Options{
 			WebviewIsTransparent: true,
 			WindowIsTranslucent:  true,
-			BackdropType:         windows.Mica,
+			BackdropType:         windows.Acrylic,
 			Theme:                windows.Dark,
 		},
 		OnStartup: app.startup,
