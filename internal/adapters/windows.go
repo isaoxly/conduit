@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"mcp-rack/internal/registry"
 )
@@ -43,6 +44,22 @@ type ClientEntry struct {
 	Args    []string          `json:"args,omitempty"`
 	URL     string            `json:"url,omitempty"`
 	Env     map[string]string `json:"env,omitempty"`
+}
+
+type ImportSummary struct {
+	ImportedCount int               `json:"importedCount"`
+	MergedCount   int               `json:"mergedCount"`
+	ClientsRead   []string          `json:"clientsRead"`
+	Registry      registry.Registry `json:"registry"`
+}
+
+type importedClientEntry struct {
+	Type      string            `json:"type,omitempty"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	ServerURL string            `json:"serverUrl,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
 }
 
 func DetectWindowsClients() ([]ClientInfo, error) {
@@ -162,6 +179,130 @@ func BuildSyncPreview(client ClientInfo, servers []registry.MCPServer) (DiffPrev
 
 func ApplySync(preview DiffPreview) error {
 	return registry.AtomicWriteWithBackup(preview.ConfigPath, []byte(preview.AfterJSON))
+}
+
+// ImportFromClients reads detected client config files and merges their MCP
+// server definitions into the central registry without overwriting existing entries.
+func ImportFromClients(clients []ClientInfo, current registry.Registry) (ImportSummary, error) {
+	if current.Version == 0 {
+		current.Version = 1
+	}
+	if current.Servers == nil {
+		current.Servers = []registry.MCPServer{}
+	}
+
+	summary := ImportSummary{
+		ClientsRead: []string{},
+	}
+
+	byID := make(map[string]int, len(current.Servers))
+	for i, srv := range current.Servers {
+		byID[srv.ID] = i
+	}
+
+	for _, client := range clients {
+		if !client.Detected {
+			continue
+		}
+		raw, err := os.ReadFile(client.ConfigPath)
+		if err != nil || len(strings.TrimSpace(string(raw))) == 0 {
+			continue
+		}
+
+		var rootDoc map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &rootDoc); err != nil {
+			continue
+		}
+		rawServers, ok := rootDoc[client.RootKey]
+		if !ok || len(strings.TrimSpace(string(rawServers))) == 0 {
+			continue
+		}
+
+		var entries map[string]importedClientEntry
+		if err := json.Unmarshal(rawServers, &entries); err != nil {
+			continue
+		}
+
+		summary.ClientsRead = append(summary.ClientsRead, client.DisplayName)
+
+		keys := make([]string, 0, len(entries))
+		for k := range entries {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+
+		for _, rawKey := range keys {
+			entry := entries[rawKey]
+			id := sanitizeServerID(rawKey)
+			url := strings.TrimSpace(entry.URL)
+			if url == "" {
+				url = strings.TrimSpace(entry.ServerURL)
+			}
+
+			var transport registry.TransportType
+			entryType := strings.ToLower(strings.TrimSpace(entry.Type))
+			if url != "" || entryType == "http" || entryType == "sse" || entryType == "streamable-http" {
+				if url == "" {
+					continue
+				}
+				transport = registry.TransportHTTP
+			} else if strings.TrimSpace(entry.Command) != "" {
+				transport = registry.TransportStdio
+			} else {
+				continue
+			}
+
+			if idx, exists := byID[id]; exists {
+				if !containsClient(current.Servers[idx].EnabledIn, string(client.ID)) {
+					current.Servers[idx].EnabledIn = append(current.Servers[idx].EnabledIn, string(client.ID))
+					summary.MergedCount++
+				}
+				continue
+			}
+
+			args := entry.Args
+			if args == nil {
+				args = []string{}
+			}
+			env := entry.Env
+			if env == nil {
+				env = map[string]string{}
+			}
+
+			current.Servers = append(current.Servers, registry.MCPServer{
+				ID:        id,
+				Name:      rawKey,
+				Transport: transport,
+				Command:   strings.TrimSpace(entry.Command),
+				Args:      args,
+				URL:       url,
+				Env:       env,
+				EnabledIn: []string{string(client.ID)},
+			})
+			byID[id] = len(current.Servers) - 1
+			summary.ImportedCount++
+		}
+	}
+
+	summary.Registry = current
+	return summary, nil
+}
+
+func sanitizeServerID(raw string) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	cleaned := strings.Trim(b.String(), "-")
+	if len(cleaned) < 2 {
+		return "mcp-" + cleaned
+	}
+	return cleaned
 }
 
 func resolveClaudeDesktopPath(appData, localAppData string) (string, bool) {

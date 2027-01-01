@@ -79,6 +79,28 @@ func (a *App) DetectClients() ([]adapters.ClientInfo, error) {
 	return adapters.DetectWindowsClients()
 }
 
+func (a *App) ImportDetectedServers() (adapters.ImportSummary, error) {
+	clients, err := adapters.DetectWindowsClients()
+	if err != nil {
+		return adapters.ImportSummary{}, err
+	}
+	reg, err := a.store.Load()
+	if err != nil {
+		return adapters.ImportSummary{}, err
+	}
+
+	summary, err := adapters.ImportFromClients(clients, reg)
+	if err != nil {
+		return adapters.ImportSummary{}, err
+	}
+	if summary.ImportedCount > 0 || summary.MergedCount > 0 {
+		if err := a.store.Save(summary.Registry); err != nil {
+			return adapters.ImportSummary{}, err
+		}
+	}
+	return summary, nil
+}
+
 func (a *App) PreviewClientSync(clientID string) (adapters.DiffPreview, error) {
 	clients, err := adapters.DetectWindowsClients()
 	if err != nil {

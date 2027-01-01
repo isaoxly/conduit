@@ -22,13 +22,13 @@ export const MCPServerSchema = z
   .object({
     id: z
       .string()
-      .min(2, "Use at least 2 characters")
-      .regex(/^[a-zA-Z0-9_-]+$/, "Letters, numbers, hyphens and underscores only"),
-    name: z.string().min(1, "Name is required"),
+      .min(2, "Usa al menos 2 caracteres")
+      .regex(/^[a-zA-Z0-9._-]+$/, "Solo letras, números, puntos, guiones y guiones bajos"),
+    name: z.string().min(1, "El nombre es obligatorio"),
     transport: z.enum(["stdio", "http"]),
     command: z.string().optional(),
     args: z.array(z.string()).default([]),
-    url: z.string().url("Invalid URL").optional(),
+    url: z.string().url("URL inválida").optional(),
     env: z.record(z.string(), z.string()).default({}),
     enabledIn: z.array(ClientIdSchema).default([]),
   })
@@ -37,14 +37,14 @@ export const MCPServerSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["command"],
-        message: "Command is required for stdio servers",
+        message: "El comando es obligatorio para servidores stdio",
       });
     }
     if (data.transport === "http" && !data.url) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["url"],
-        message: "URL is required for HTTP servers",
+        message: "La URL es obligatoria para servidores HTTP",
       });
     }
   });
@@ -66,8 +66,22 @@ export const DiffPreviewSchema = z.object({
   afterJson: z.string(),
 });
 
+export const RegistrySchema = z.object({
+  version: z.number().int(),
+  servers: z.array(MCPServerSchema),
+});
+
+export const ImportSummarySchema = z.object({
+  importedCount: z.number().int().nonnegative(),
+  mergedCount: z.number().int().nonnegative(),
+  clientsRead: z.array(z.string()),
+  registry: RegistrySchema,
+});
+
 export type ClientId = z.infer<typeof ClientIdSchema>;
 export type ClientInfo = z.infer<typeof ClientInfoSchema>;
 export type MCPServer = z.infer<typeof MCPServerSchema>;
 export type ProbeResult = z.infer<typeof ProbeResultSchema>;
 export type DiffPreview = z.infer<typeof DiffPreviewSchema>;
+export type Registry = z.infer<typeof RegistrySchema>;
+export type ImportSummary = z.infer<typeof ImportSummarySchema>;

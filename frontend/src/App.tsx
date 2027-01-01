@@ -1,202 +1,329 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type DrawerState, InspectorDrawer } from "./components/InspectorDrawer";
+import { ServerList } from "./components/ServerList";
+import { type AppStatus, Sidebar } from "./components/Sidebar";
+import { DEFAULT_CLIENTS, getBackend } from "./lib/wails";
 import {
-  ClientId,
-  ClientInfo,
-  DiffPreview,
-  MCPServer,
+  type ClientId,
+  type ClientInfo,
+  type DiffPreview,
+  type MCPServer,
   MCPServerSchema,
-  ProbeResult,
+  type ProbeResult,
 } from "./schemas/mcp";
-
-interface WailsBackend {
-  GetRegistry: () => Promise<{ version: number; servers: MCPServer[] }>;
-  SaveServer: (server: MCPServer) => Promise<{ version: number; servers: MCPServer[] }>;
-  DeleteServer: (serverId: string) => Promise<{ version: number; servers: MCPServer[] }>;
-  DetectClients: () => Promise<ClientInfo[]>;
-  PreviewClientSync: (clientId: ClientId) => Promise<DiffPreview>;
-  ApplyClientSync: (preview: DiffPreview) => Promise<void>;
-  ProbeServer: (server: MCPServer, timeoutSeconds: number) => Promise<ProbeResult>;
-}
-
-declare global {
-  interface Window {
-    go?: {
-      main?: {
-        App?: WailsBackend;
-      };
-    };
-  }
-}
-
-const DEFAULT_CLIENTS: ClientInfo[] = [
-  { id: "claude-desktop", displayName: "Claude Desktop", configPath: "%APPDATA%\\Claude\\claude_desktop_config.json", rootKey: "mcpServers", detected: false, isMsix: false, needsAbsPath: false },
-  { id: "cursor", displayName: "Cursor", configPath: "%USERPROFILE%\\.cursor\\mcp.json", rootKey: "mcpServers", detected: false, isMsix: false, needsAbsPath: false },
-  { id: "windsurf", displayName: "Windsurf", configPath: "%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json", rootKey: "mcpServers", detected: false, isMsix: false, needsAbsPath: false },
-  { id: "vscode", displayName: "VS Code", configPath: "%APPDATA%\\Code\\User\\mcp.json", rootKey: "servers", detected: false, isMsix: false, needsAbsPath: false },
-  { id: "antigravity", displayName: "Antigravity", configPath: "%USERPROFILE%\\.gemini\\antigravity\\mcp_config.json", rootKey: "mcpServers", detected: false, isMsix: false, needsAbsPath: false },
-];
 
 export function App() {
   const [clients, setClients] = useState<ClientInfo[]>(DEFAULT_CLIENTS);
   const [servers, setServers] = useState<MCPServer[]>([]);
   const [probes, setProbes] = useState<Record<string, ProbeResult>>({});
-  const [preview, setPreview] = useState<DiffPreview | null>(null);
-  const [status, setStatus] = useState<string>("Ready");
+  const [probingIds, setProbingIds] = useState<Record<string, boolean>>({});
+  const [drawer, setDrawer] = useState<DrawerState>(null);
+  const [activeClientFilter, setActiveClientFilter] = useState<ClientId | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isScanning, setIsScanning] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [isApplyingSync, setIsApplyingSync] = useState(false);
+  const [status, setStatus] = useState<AppStatus>({
+    tone: "info",
+    message: "Listo",
+  });
 
-  const backend = window.go?.main?.App;
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const backend = getBackend();
+  const isWailsRuntime = Boolean(backend);
 
-  async function refreshAll() {
-    if (!backend) {
-      setStatus("Run inside Wails (wails dev) to connect to the Go backend.");
+  const refreshAll = useCallback(async () => {
+    const api = getBackend();
+    if (!api) {
+      setStatus({
+        tone: "info",
+        message: "Ejecuta wails dev para conectar con Go.",
+      });
       return;
     }
+    setIsScanning(true);
+    setStatus({ tone: "loading", message: "Escaneando clientes de Windows..." });
     try {
       const [detected, reg] = await Promise.all([
-        backend.DetectClients(),
-        backend.GetRegistry(),
+        api.DetectClients(),
+        api.GetRegistry(),
       ]);
       setClients(detected);
       setServers(reg.servers);
-      setStatus(`Loaded ${reg.servers.length} servers across ${detected.filter((c) => c.detected).length} detected clients.`);
+      const found = detected.filter((c) => c.detected).length;
+      setStatus({
+        tone: "ok",
+        message: `${reg.servers.length} servidores · ${found} clientes detectados`,
+      });
     } catch (err) {
-      setStatus(`Load error: ${String(err)}`);
+      setStatus({ tone: "error", message: `Error al cargar: ${String(err)}` });
+    } finally {
+      setIsScanning(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshAll();
+  }, [refreshAll]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && drawer) {
+        e.preventDefault();
+        setDrawer(null);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [drawer]);
+
+  const filteredServers = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return servers.filter((srv) => {
+      if (activeClientFilter && !srv.enabledIn.includes(activeClientFilter)) {
+        return false;
+      }
+      if (!query) return true;
+      const haystack = [
+        srv.id,
+        srv.name,
+        srv.transport,
+        srv.command ?? "",
+        ...(srv.args ?? []),
+        srv.url ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [servers, activeClientFilter, searchQuery]);
+
+  async function handleImport() {
+    const api = getBackend();
+    if (!api) {
+      setStatus({ tone: "error", message: "Importar requiere el runtime de Wails." });
+      return;
+    }
+    setIsImporting(true);
+    setStatus({ tone: "loading", message: "Importando MCPs desde clientes..." });
+    try {
+      const summary = await api.ImportDetectedServers();
+      setServers(summary.registry.servers);
+      if (summary.importedCount === 0 && summary.mergedCount === 0) {
+        setStatus({
+          tone: "info",
+          message:
+            summary.clientsRead.length > 0
+              ? `Sin cambios: ${summary.clientsRead.join(", ")} ya sincronizados.`
+              : "No se encontraron servidores en los clientes detectados.",
+        });
+      } else {
+        setStatus({
+          tone: "ok",
+          message: `Importados ${summary.importedCount} nuevos (${summary.mergedCount} fusionados) desde ${summary.clientsRead.join(", ")}.`,
+        });
+      }
+    } catch (err) {
+      setStatus({ tone: "error", message: `Error al importar: ${String(err)}` });
+    } finally {
+      setIsImporting(false);
     }
   }
 
-  async function toggleClient(server: MCPServer, clientId: ClientId) {
+  async function handleToggleClient(server: MCPServer, clientId: ClientId) {
     const enabledIn = server.enabledIn.includes(clientId)
       ? server.enabledIn.filter((c) => c !== clientId)
       : [...server.enabledIn, clientId];
 
     const parsed = MCPServerSchema.safeParse({ ...server, enabledIn });
     if (!parsed.success) {
-      setStatus(parsed.error.issues[0]?.message ?? "Invalid server config");
+      setStatus({
+        tone: "error",
+        message: parsed.error.issues[0]?.message ?? "Configuración inválida",
+      });
       return;
     }
 
-    if (!backend) {
+    const api = getBackend();
+    if (!api) {
       setServers((prev) => prev.map((s) => (s.id === server.id ? parsed.data : s)));
       return;
     }
-    const updated = await backend.SaveServer(parsed.data);
-    setServers(updated.servers);
+    try {
+      const updated = await api.SaveServer(parsed.data);
+      setServers(updated.servers);
+      setStatus({ tone: "ok", message: `${server.name} actualizado` });
+    } catch (err) {
+      setStatus({ tone: "error", message: `No se pudo guardar: ${String(err)}` });
+    }
   }
 
-  async function runProbe(server: MCPServer) {
-    if (!backend) {
-      setStatus("Health check requires the Wails Go runtime.");
+  async function handleProbe(server: MCPServer) {
+    const api = getBackend();
+    if (!api) {
+      setStatus({ tone: "error", message: "Health Check requiere el runtime de Wails." });
       return;
     }
-    setStatus(`Probing ${server.name}...`);
-    const result = await backend.ProbeServer(server, 20);
-    setProbes((prev) => ({ ...prev, [server.id]: result }));
-    setStatus(result.healthy ? `${server.name}: ${result.toolCount} tools (${result.latencyMs}ms)` : `${server.name} failed: ${result.errorMessage}`);
-  }
-
-  async function openSyncPreview(clientId: ClientId) {
-    if (!backend) return;
+    setProbingIds((prev) => ({ ...prev, [server.id]: true }));
+    setStatus({ tone: "loading", message: `Probando ${server.name}...` });
     try {
-      const diff = await backend.PreviewClientSync(clientId);
-      setPreview(diff);
+      const result = await api.ProbeServer(server, 20);
+      setProbes((prev) => ({ ...prev, [server.id]: result }));
+      setStatus(
+        result.healthy
+          ? {
+              tone: "ok",
+              message: `${server.name}: ${result.toolCount} tools · ${result.latencyMs}ms`,
+            }
+          : {
+              tone: "error",
+              message: `${server.name} falló: ${result.errorMessage ?? "error desconocido"}`,
+            },
+      );
     } catch (err) {
-      setStatus(`Preview failed: ${String(err)}`);
+      setStatus({ tone: "error", message: `Error al probar ${server.name}: ${String(err)}` });
+    } finally {
+      setProbingIds((prev) => ({ ...prev, [server.id]: false }));
     }
   }
 
-  async function confirmSync() {
-    if (!backend || !preview) return;
+  async function handleOpenSyncPreview(clientId: ClientId) {
+    const api = getBackend();
+    if (!api) {
+      setStatus({ tone: "error", message: "Sync Preview requiere el runtime de Wails." });
+      return;
+    }
+    const client = clients.find((c) => c.id === clientId);
+    if (!client) return;
+
+    setStatus({ tone: "loading", message: `Generando diff de ${client.displayName}...` });
     try {
-      await backend.ApplyClientSync(preview);
-      setStatus(`Synced ${preview.clientId} with automatic .bak backup.`);
-      setPreview(null);
+      const preview = await api.PreviewClientSync(clientId);
+      setDrawer({ kind: "sync", preview, client });
+      setStatus({ tone: "info", message: `Vista previa de ${client.displayName} lista` });
     } catch (err) {
-      setStatus(`Sync failed: ${String(err)}`);
+      setStatus({ tone: "error", message: `Error en Sync Preview: ${String(err)}` });
     }
   }
+
+  async function handleApplySync(preview: DiffPreview) {
+    const api = getBackend();
+    if (!api) return;
+    setIsApplyingSync(true);
+    setStatus({ tone: "loading", message: `Aplicando cambios en ${preview.clientId}...` });
+    try {
+      await api.ApplyClientSync(preview);
+      setStatus({
+        tone: "ok",
+        message: `${preview.clientId} sincronizado con respaldo .bak`,
+      });
+      setDrawer(null);
+    } catch (err) {
+      setStatus({ tone: "error", message: `Error al sincronizar: ${String(err)}` });
+    } finally {
+      setIsApplyingSync(false);
+    }
+  }
+
+  async function handleSaveForm(server: MCPServer) {
+    const api = getBackend();
+    if (!api) {
+      setServers((prev) => {
+        const exists = prev.some((s) => s.id === server.id);
+        return exists ? prev.map((s) => (s.id === server.id ? server : s)) : [...prev, server];
+      });
+      setDrawer({ kind: "server", serverId: server.id });
+      setStatus({ tone: "ok", message: `${server.name} guardado (modo vista previa)` });
+      return;
+    }
+    const updated = await api.SaveServer(server);
+    setServers(updated.servers);
+    setDrawer({ kind: "server", serverId: server.id });
+    setStatus({ tone: "ok", message: `${server.name} guardado en el vault` });
+  }
+
+  async function handleDelete(serverId: string) {
+    const api = getBackend();
+    if (!api) {
+      setServers((prev) => prev.filter((s) => s.id !== serverId));
+      setDrawer(null);
+      return;
+    }
+    try {
+      const updated = await api.DeleteServer(serverId);
+      setServers(updated.servers);
+      setDrawer(null);
+      setStatus({ tone: "ok", message: `Servidor ${serverId} eliminado` });
+    } catch (err) {
+      setStatus({ tone: "error", message: `Error al eliminar: ${String(err)}` });
+    }
+  }
+
+  const selectedServerId = drawer?.kind === "server" ? drawer.serverId : null;
+  const activeSyncClientId = drawer?.kind === "sync" ? drawer.client.id : null;
 
   return (
-    <main className="layout">
-      <header className="row">
-        <div>
-          <h1 style={{ margin: 0, fontSize: 22 }}>mcp-rack</h1>
-          <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 13 }}>{status}</p>
-        </div>
-        <button className="btn btn-primary" onClick={refreshAll}>
-          Scan Windows Clients
-        </button>
-      </header>
+    <main className="h-screen w-screen flex overflow-hidden bg-transparent text-zinc-100">
+      <Sidebar
+        clients={clients}
+        servers={servers}
+        activeClientFilter={activeClientFilter}
+        activeSyncClientId={activeSyncClientId}
+        isScanning={isScanning}
+        status={status}
+        onScan={() => void refreshAll()}
+        onSelectClientFilter={setActiveClientFilter}
+        onOpenSyncPreview={(clientId) => void handleOpenSyncPreview(clientId)}
+      />
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: 15 }}>Detected AI Clients</h2>
-        <div className="row">
-          {clients.map((c) => (
-            <div key={c.id} className="row" style={{ gap: 8 }}>
-              <span className={`pill ${c.detected ? "pill-ok" : ""}`}>
-                {c.displayName} {c.isMsix ? "(MSIX)" : ""}
-              </span>
-              <button className="btn" onClick={() => openSyncPreview(c.id)}>
-                Sync Preview
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      <ServerList
+        clients={clients}
+        servers={servers}
+        filteredServers={filteredServers}
+        probes={probes}
+        probingIds={probingIds}
+        selectedServerId={selectedServerId}
+        activeClientFilter={activeClientFilter}
+        searchQuery={searchQuery}
+        isImporting={isImporting}
+        isWailsRuntime={isWailsRuntime}
+        searchInputRef={searchInputRef}
+        onSearchChange={setSearchQuery}
+        onClearFilters={() => {
+          setActiveClientFilter(null);
+          setSearchQuery("");
+        }}
+        onSelectServer={(serverId) =>
+          setDrawer((prev) =>
+            prev?.kind === "server" && prev.serverId === serverId
+              ? null
+              : { kind: "server", serverId },
+          )
+        }
+        onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
+        onProbe={(server) => void handleProbe(server)}
+        onImport={() => void handleImport()}
+        onNewServer={() => setDrawer({ kind: "form", mode: "create" })}
+      />
 
-      <section className="card">
-        <h2 style={{ marginTop: 0, fontSize: 15 }}>MCP Server Vault ({servers.length})</h2>
-        {servers.length === 0 ? (
-          <p style={{ color: "var(--muted)", fontSize: 13 }}>
-            No servers in ~/.mcp-rack/registry.json yet.
-          </p>
-        ) : (
-          servers.map((srv) => {
-            const probe = probes[srv.id];
-            return (
-              <div key={srv.id} className="card" style={{ marginTop: 10 }}>
-                <div className="row">
-                  <strong>{srv.name}</strong>
-                  <div className="row">
-                    {probe && (
-                      <span className={`pill ${probe.healthy ? "pill-ok" : "pill-err"}`}>
-                        {probe.healthy ? `${probe.toolCount} tools · ${probe.latencyMs}ms` : "Unhealthy"}
-                      </span>
-                    )}
-                    <button className="btn" onClick={() => runProbe(srv)}>
-                      Health Check
-                    </button>
-                  </div>
-                </div>
-                <div className="row" style={{ marginTop: 10, justifyContent: "flex-start" }}>
-                  {clients.map((c) => (
-                    <label key={c.id} style={{ fontSize: 12, display: "flex", gap: 4 }}>
-                      <input
-                        type="checkbox"
-                        checked={srv.enabledIn.includes(c.id)}
-                        onChange={() => toggleClient(srv, c.id)}
-                      />
-                      {c.displayName}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </section>
-
-      {preview && (
-        <section className="card">
-          <div className="row">
-            <h2 style={{ margin: 0, fontSize: 15 }}>Diff Preview — {preview.clientId}</h2>
-            <div className="row">
-              <button className="btn" onClick={() => setPreview(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={confirmSync}>Apply Sync (.bak)</button>
-            </div>
-          </div>
-          <p style={{ fontSize: 12, color: "var(--muted)" }}>{preview.configPath}</p>
-          <pre>{preview.afterJson}</pre>
-        </section>
-      )}
+      <InspectorDrawer
+        drawer={drawer}
+        clients={clients}
+        servers={servers}
+        probes={probes}
+        probingIds={probingIds}
+        isApplyingSync={isApplyingSync}
+        onClose={() => setDrawer(null)}
+        onProbe={(server) => void handleProbe(server)}
+        onEdit={(server) => setDrawer({ kind: "form", mode: "edit", server })}
+        onDelete={handleDelete}
+        onSaveForm={handleSaveForm}
+        onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
+        onApplySync={handleApplySync}
+      />
     </main>
   );
 }

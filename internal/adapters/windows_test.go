@@ -63,3 +63,86 @@ func TestBuildSyncPreviewPreservesOtherKeysAndUsesClientRootKey(t *testing.T) {
 		t.Fatalf("did not expect disabled-one in VS Code config")
 	}
 }
+
+func TestImportFromClientsMergesAndPreservesExisting(t *testing.T) {
+	dir := t.TempDir()
+	agPath := filepath.Join(dir, "antigravity.json")
+	vsPath := filepath.Join(dir, "vscode.json")
+
+	agJSON := `{
+		"mcpServers": {
+			"playwright": {
+				"command": "npx",
+				"args": ["-y", "@playwright/mcp"],
+				"env": {"DEBUG": "0"}
+			},
+			"remote-docs": {
+				"serverUrl": "https://example.com/mcp"
+			}
+		}
+	}`
+	vsJSON := `{
+		"servers": {
+			"playwright": {
+				"type": "stdio",
+				"command": "different-cmd"
+			},
+			"com.figma.mcp": {
+				"type": "http",
+				"url": "https://mcp.figma.com/mcp"
+			}
+		}
+	}`
+	if err := os.WriteFile(agPath, []byte(agJSON), 0o600); err != nil {
+		t.Fatalf("failed writing antigravity fixture: %v", err)
+	}
+	if err := os.WriteFile(vsPath, []byte(vsJSON), 0o600); err != nil {
+		t.Fatalf("failed writing vscode fixture: %v", err)
+	}
+
+	clients := []ClientInfo{
+		{ID: ClientAntigravity, DisplayName: "Antigravity", ConfigPath: agPath, RootKey: "mcpServers", Detected: true},
+		{ID: ClientVSCode, DisplayName: "VS Code", ConfigPath: vsPath, RootKey: "servers", Detected: true},
+		{ID: ClientCursor, DisplayName: "Cursor", ConfigPath: filepath.Join(dir, "missing.json"), RootKey: "mcpServers", Detected: false},
+	}
+
+	initial := registry.Registry{
+		Version: 1,
+		Servers: []registry.MCPServer{
+			{
+				ID:        "playwright",
+				Name:      "Playwright Local",
+				Transport: registry.TransportStdio,
+				Command:   "node",
+				Args:      []string{"custom.js"},
+				Env:       map[string]string{"TOKEN": "keep-me"},
+				EnabledIn: []string{"antigravity"},
+			},
+		},
+	}
+
+	summary, err := ImportFromClients(clients, initial)
+	if err != nil {
+		t.Fatalf("ImportFromClients failed: %v", err)
+	}
+	if summary.ImportedCount != 2 {
+		t.Fatalf("expected ImportedCount=2, got %d", summary.ImportedCount)
+	}
+	if summary.MergedCount != 1 {
+		t.Fatalf("expected MergedCount=1, got %d", summary.MergedCount)
+	}
+	if len(summary.ClientsRead) != 2 {
+		t.Fatalf("expected 2 clients read, got %v", summary.ClientsRead)
+	}
+
+	pw := summary.Registry.Servers[0]
+	if pw.Command != "node" || pw.Env["TOKEN"] != "keep-me" {
+		t.Fatalf("expected existing server command and env to be preserved, got %+v", pw)
+	}
+	if !containsClient(pw.EnabledIn, "vscode") || !containsClient(pw.EnabledIn, "antigravity") {
+		t.Fatalf("expected playwright enabledIn to include both clients, got %v", pw.EnabledIn)
+	}
+	if len(summary.Registry.Servers) != 3 {
+		t.Fatalf("expected 3 servers total, got %d", len(summary.Registry.Servers))
+	}
+}
