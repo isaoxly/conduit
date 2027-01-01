@@ -3,6 +3,7 @@ import { MotionConfig } from "framer-motion";
 import { type DrawerState, InspectorDrawer } from "./components/InspectorDrawer";
 import { ServerList } from "./components/ServerList";
 import { type AppStatus, Sidebar } from "./components/Sidebar";
+import { TitleBar } from "./components/TitleBar";
 import { DEFAULT_CLIENTS, getBackend } from "./lib/wails";
 import {
   type ClientId,
@@ -17,6 +18,10 @@ function addUniqueClientIds(current: ClientId[], incoming: ClientId[]): ClientId
   const next = new Set(current);
   for (const id of incoming) next.add(id);
   return Array.from(next);
+}
+
+function pluralize(count: number, singular: string, plural = `${singular}s`): string {
+  return `${count} ${count === 1 ? singular : plural}`;
 }
 
 export function App() {
@@ -61,7 +66,7 @@ export function App() {
       const found = detected.filter((c) => c.detected).length;
       setStatus({
         tone: "ok",
-        message: `${reg.servers.length} servers · ${found} clients detected`,
+        message: `${pluralize(reg.servers.length, "server")} · ${pluralize(found, "client")} detected`,
       });
     } catch (err) {
       setStatus({ tone: "error", message: `Load error: ${String(err)}` });
@@ -186,7 +191,7 @@ export function App() {
         result.healthy
           ? {
               tone: "ok",
-              message: `${server.name}: ${result.toolCount} tools · ${result.latencyMs}ms`,
+              message: `${server.name}: ${pluralize(result.toolCount, "tool")} · ${result.latencyMs}ms`,
             }
           : {
               tone: "error",
@@ -250,7 +255,7 @@ export function App() {
     setIsSyncingPending(true);
     setStatus({
       tone: "loading",
-      message: `Syncing ${pendingClientIds.length} client(s)...`,
+      message: `Syncing ${pluralize(pendingClientIds.length, "client")}...`,
     });
 
     const syncedIds: ClientId[] = [];
@@ -263,7 +268,7 @@ export function App() {
       setPendingClientIds((prev) => prev.filter((id) => !syncedIds.includes(id)));
       setStatus({
         tone: "ok",
-        message: `Synced ${syncedIds.length} ${syncedIds.length === 1 ? "client" : "clients"} with automatic .bak backup.`,
+        message: `Synced ${pluralize(syncedIds.length, "client")} with automatic .bak backup.`,
       });
     } catch (err) {
       if (syncedIds.length > 0) {
@@ -334,72 +339,75 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <main className="h-screen w-screen flex overflow-hidden liquid-ambient text-zinc-100">
-        <Sidebar
-          clients={clients}
-          servers={servers}
-          activeClientFilter={activeClientFilter}
-          activeSyncClientId={activeSyncClientId}
-          pendingClientIds={pendingClientIds}
-          isScanning={isScanning}
-          status={status}
-          onScan={() => void refreshAll()}
-          onSelectClientFilter={setActiveClientFilter}
-          onOpenSyncPreview={(clientId) => void handleOpenSyncPreview(clientId)}
-        />
+      <main className="h-screen w-screen flex flex-col overflow-hidden liquid-ambient text-zinc-100">
+        <TitleBar />
+        <div className="flex-1 min-h-0 flex overflow-hidden">
+          <Sidebar
+            clients={clients}
+            servers={servers}
+            activeClientFilter={activeClientFilter}
+            activeSyncClientId={activeSyncClientId}
+            pendingClientIds={pendingClientIds}
+            isScanning={isScanning}
+            status={status}
+            onScan={() => void refreshAll()}
+            onSelectClientFilter={setActiveClientFilter}
+            onOpenSyncPreview={(clientId) => void handleOpenSyncPreview(clientId)}
+          />
 
-        <ServerList
-          clients={clients}
-          servers={servers}
-          filteredServers={filteredServers}
-          probes={probes}
-          probingIds={probingIds}
-          selectedServerId={selectedServerId}
-          activeClientFilter={activeClientFilter}
-          pendingClientIds={pendingClientIds}
-          searchQuery={searchQuery}
-          isImporting={isImporting}
-          isSyncingPending={isSyncingPending}
-          isWailsRuntime={isWailsRuntime}
-          searchInputRef={searchInputRef}
-          onSearchChange={setSearchQuery}
-          onClearFilters={() => {
-            setActiveClientFilter(null);
-            setSearchQuery("");
-          }}
-          onSelectServer={(serverId) =>
-            setDrawer((prev) =>
-              prev?.kind === "server" && prev.serverId === serverId
-                ? null
-                : { kind: "server", serverId },
-            )
-          }
-          onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
-          onProbe={(server) => void handleProbe(server)}
-          onImport={() => void handleImport()}
-          onNewServer={() => setDrawer({ kind: "form", mode: "create" })}
-          onPreviewPendingDiff={(clientId) => void handleOpenSyncPreview(clientId)}
-          onSyncAllPending={() => void handleSyncAllPending()}
-          onDismissPending={() => setPendingClientIds([])}
-        />
+          <ServerList
+            clients={clients}
+            servers={servers}
+            filteredServers={filteredServers}
+            probes={probes}
+            probingIds={probingIds}
+            selectedServerId={selectedServerId}
+            activeClientFilter={activeClientFilter}
+            pendingClientIds={pendingClientIds}
+            searchQuery={searchQuery}
+            isImporting={isImporting}
+            isSyncingPending={isSyncingPending}
+            isWailsRuntime={isWailsRuntime}
+            searchInputRef={searchInputRef}
+            onSearchChange={setSearchQuery}
+            onClearFilters={() => {
+              setActiveClientFilter(null);
+              setSearchQuery("");
+            }}
+            onSelectServer={(serverId) =>
+              setDrawer((prev) =>
+                prev?.kind === "server" && prev.serverId === serverId
+                  ? null
+                  : { kind: "server", serverId },
+              )
+            }
+            onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
+            onProbe={(server) => void handleProbe(server)}
+            onImport={() => void handleImport()}
+            onNewServer={() => setDrawer({ kind: "form", mode: "create" })}
+            onPreviewPendingDiff={(clientId) => void handleOpenSyncPreview(clientId)}
+            onSyncAllPending={() => void handleSyncAllPending()}
+            onDismissPending={() => setPendingClientIds([])}
+          />
 
-        <InspectorDrawer
-          drawer={drawer}
-          clients={clients}
-          servers={servers}
-          probes={probes}
-          probingIds={probingIds}
-          pendingClientIds={pendingClientIds}
-          isApplyingSync={isApplyingSync}
-          onClose={() => setDrawer(null)}
-          onProbe={(server) => void handleProbe(server)}
-          onEdit={(server) => setDrawer({ kind: "form", mode: "edit", server })}
-          onDelete={handleDelete}
-          onSaveForm={handleSaveForm}
-          onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
-          onSwitchSyncClient={(clientId) => void handleOpenSyncPreview(clientId)}
-          onApplySync={handleApplySync}
-        />
+          <InspectorDrawer
+            drawer={drawer}
+            clients={clients}
+            servers={servers}
+            probes={probes}
+            probingIds={probingIds}
+            pendingClientIds={pendingClientIds}
+            isApplyingSync={isApplyingSync}
+            onClose={() => setDrawer(null)}
+            onProbe={(server) => void handleProbe(server)}
+            onEdit={(server) => setDrawer({ kind: "form", mode: "edit", server })}
+            onDelete={handleDelete}
+            onSaveForm={handleSaveForm}
+            onToggleClient={(server, clientId) => void handleToggleClient(server, clientId)}
+            onSwitchSyncClient={(clientId) => void handleOpenSyncPreview(clientId)}
+            onApplySync={handleApplySync}
+          />
+        </div>
       </main>
     </MotionConfig>
   );

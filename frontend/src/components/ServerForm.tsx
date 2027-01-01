@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { Eye, EyeOff, Plus, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { MCP_PRESETS, type MCPPreset } from "../lib/presets";
 import { type ClientId, type ClientInfo, type MCPServer, MCPServerSchema } from "../schemas/mcp";
 
 interface EnvRow {
@@ -40,8 +41,28 @@ export function ServerForm({ mode, initialServer, clients, onSave, onCancel }: S
       visible: false,
     })),
   );
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSaving, setIsSaving] = useState(false);
+
+  function applyPreset(preset: MCPPreset) {
+    setSelectedPresetId(preset.id);
+    setName(preset.name);
+    setId(preset.id);
+    setIdTouched(true);
+    setTransport(preset.transport);
+    setCommand(preset.command);
+    setArgsText(preset.args.join("\n"));
+    setUrl("");
+    setEnvRows(
+      Object.entries(preset.env).map(([key, value]) => ({
+        key,
+        value,
+        visible: value.length === 0,
+      })),
+    );
+    setErrors({});
+  }
 
   function handleNameChange(value: string) {
     setName(value);
@@ -128,6 +149,34 @@ export function ServerForm({ mode, initialServer, clients, onSave, onCancel }: S
         {errors.form && (
           <div className="rounded-lg border border-rose-400/30 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
             {errors.form}
+          </div>
+        )}
+
+        {mode === "create" && (
+          <div className="space-y-2 pb-1 border-b border-white/[0.08]">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-400">
+              <Sparkles className="w-3 h-3 text-indigo-300" />
+              <span>1-Click Presets</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pb-2.5">
+              {MCP_PRESETS.map((preset) => {
+                const isSelected = selectedPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors cursor-pointer ${
+                      isSelected
+                        ? "bg-indigo-500/25 border-indigo-400/50 text-indigo-100 font-medium"
+                        : "bg-white/[0.04] border-white/[0.1] text-zinc-300 hover:bg-white/[0.09] hover:border-white/[0.18] hover:text-zinc-100"
+                    }`}
+                  >
+                    {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -269,7 +318,7 @@ export function ServerForm({ mode, initialServer, clients, onSave, onCancel }: S
                     type={row.visible ? "text" : "password"}
                     value={row.value}
                     onChange={(e) => updateEnvRow(idx, { value: e.target.value })}
-                    placeholder="value"
+                    placeholder={/TOKEN|KEY/i.test(row.key) ? "Paste your token" : "value"}
                     aria-label="Variable value"
                     className="flex-1 min-w-0 h-7 px-2 rounded-md bg-white/[0.05] border border-white/[0.12] text-[11px] font-mono text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-indigo-400/60"
                   />

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   CheckCircle2,
   GitCompareArrows,
-  Layers,
   Loader2,
   RefreshCw,
   Server,
@@ -46,18 +45,10 @@ export function Sidebar({
 
   return (
     <aside className="w-64 shrink-0 glass-sidebar flex flex-col select-none z-10">
-      <div className="h-14 px-4 border-b border-white/[0.09] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-7 h-7 rounded-lg glass-btn flex items-center justify-center text-zinc-100 shrink-0">
-            <Layers className="w-4 h-4" strokeWidth={1.75} />
-          </div>
-          <div className="flex items-baseline gap-1.5 min-w-0">
-            <span className="text-sm font-semibold tracking-tight text-zinc-100 truncate">
-              mcp-rack
-            </span>
-            <span className="text-[11px] font-mono text-zinc-500">v0.1</span>
-          </div>
-        </div>
+      <div className="h-12 px-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          Workspace
+        </span>
         <motion.button
           type="button"
           whileHover={{ scale: 1.05 }}

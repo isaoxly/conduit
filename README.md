@@ -1,4 +1,4 @@
-# mcp-rack
+# Conduit
 
 A lightweight, native **Windows-first** desktop manager for Model Context Protocol (MCP) servers, built with **Wails (Go + WebView2 + React + TypeScript)**.
 
@@ -6,7 +6,7 @@ Stop hand-editing JSON configs across multiple AI clients. Manage all your MCP s
 
 ## Key Features
 
-- **Central MCP Vault (`~/.mcp-rack/registry.json`)**: Toggle servers on/off per client without deleting commands or environment variables.
+- **Central MCP Vault (`~/.conduit/registry.json`)**: Toggle servers on/off per client without deleting commands or environment variables. Automatically migrates legacy `~/.mcp-rack/registry.json` on first launch.
 - **Windows-First Auto-Detection**: Automatically locates standard and **Microsoft Store (MSIX)** Claude Desktop configs, plus Cursor, Windsurf, VS Code, and Antigravity.
 - **MSIX `PATH` Auto-Fix**: Resolves short commands (`npx`, `uvx`, `node`) to absolute paths when syncing to sandboxed MSIX installs.
 - **Live MCP Health Check**: Runs a real `initialize` + `tools/list` JSON-RPC 2.0 handshake over `stdio` (or HTTP reachability check), reporting latency and exact tool counts.
@@ -26,7 +26,7 @@ Stop hand-editing JSON configs across multiple AI clients. Manage all your MCP s
 ## Architecture
 
 ```text
-mcp-rack/
+conduit/
 ├── main.go                    # Wails v2 entry point
 ├── app.go                     # Exposed Go bindings for the frontend
 ├── internal/

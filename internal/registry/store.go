@@ -46,7 +46,43 @@ func NewDefaultStore() (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolving user home directory: %w", err)
 	}
-	return NewStore(filepath.Join(home, ".mcp-rack", "registry.json")), nil
+	targetPath := filepath.Join(home, ".conduit", "registry.json")
+	legacyPath := filepath.Join(home, ".mcp-rack", "registry.json")
+	if err := migrateLegacyRegistry(legacyPath, targetPath); err != nil {
+		return nil, fmt.Errorf("migrating legacy registry: %w", err)
+	}
+	return NewStore(targetPath), nil
+}
+
+// migrateLegacyRegistry copies ~/.mcp-rack/registry.json to ~/.conduit/registry.json
+// when the new file does not yet exist, leaving the legacy file intact as a backup.
+func migrateLegacyRegistry(legacyPath, targetPath string) error {
+	if _, err := os.Stat(targetPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("checking target registry %s: %w", targetPath, err)
+	}
+
+	data, err := os.ReadFile(legacyPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("reading legacy registry %s: %w", legacyPath, err)
+	}
+
+	if err := os.MkdirAll(filepath.Dir(targetPath), 0o700); err != nil {
+		return fmt.Errorf("creating directory for %s: %w", targetPath, err)
+	}
+	tmpPath := targetPath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
+		return fmt.Errorf("writing temp registry %s: %w", tmpPath, err)
+	}
+	if err := os.Rename(tmpPath, targetPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("moving temp registry to %s: %w", targetPath, err)
+	}
+	return nil
 }
 
 func (s *Store) Load() (Registry, error) {

@@ -129,7 +129,7 @@ func probeStdio(ctx context.Context, srv registry.MCPServer, start time.Time) Pr
 		Params: map[string]interface{}{
 			"protocolVersion": "2025-11-25",
 			"capabilities":    map[string]interface{}{},
-			"clientInfo":      map[string]string{"name": "mcp-rack", "version": "0.1.0"},
+			"clientInfo":      map[string]string{"name": "conduit", "version": "0.1.0"},
 		},
 	}
 	if err := sendLine(stdin, initReq); err != nil {

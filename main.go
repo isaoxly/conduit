@@ -16,16 +16,16 @@ var assets embed.FS
 func main() {
 	app, err := NewApp()
 	if err != nil {
-		log.Fatalf("failed to initialize mcp-rack: %v", err)
+		log.Fatalf("failed to initialize conduit: %v", err)
 	}
 
 	err = wails.Run(&options.App{
-		Title:     "mcp-rack",
+		Title:     "Conduit",
 		Width:     1280,
 		Height:    780,
 		MinWidth:  960,
 		MinHeight: 620,
-		Frameless: false,
+		Frameless: true,
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

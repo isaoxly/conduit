@@ -212,7 +212,7 @@ export function ServerList({
             <p className="mt-1.5 max-w-sm text-xs text-zinc-400 leading-relaxed">
               Import MCP servers already configured in Antigravity, VS Code, or other Windows
               clients, or add a new server to{" "}
-              <code className="font-mono text-zinc-300">~/.mcp-rack/registry.json</code>.
+              <code className="font-mono text-zinc-300">~/.conduit/registry.json</code>.
             </p>
             <div className="mt-4 flex items-center gap-2">
               <button
@@ -341,7 +341,8 @@ export function ServerList({
                               <>
                                 <CheckCircle2 className="w-3 h-3 shrink-0" />
                                 <span>
-                                  {probe.toolCount} tools · {probe.latencyMs}ms
+                                  {probe.toolCount} {probe.toolCount === 1 ? "tool" : "tools"} ·{" "}
+                                  {probe.latencyMs}ms
                                 </span>
                               </>
                             ) : (
